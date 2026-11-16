@@ -181,10 +181,17 @@ export function VacancyList({ title, kind, load, poll, reload, onOpen, query = '
    * после очистки поиска мог остаться список прежнего запроса («Nothing found for …» при пустом поле).
    */
   const latestLoad = useRef(0);
+  /**
+   * Отметки «✓» / «×», уже записанные на сервер, строки которых ещё скрыты (§321): строка возвращается в список только
+   * вместе со страницей, загруженной после записи. Загрузку, ответ которой не показан (её сменила более новая, §318),
+   * строка не снимает — иначе на миг снова видна вакансия с прежней страницы.
+   */
+  const committed = useRef(new Set<number>());
 
   async function show(page: number, rows: number, chosen: ResultFilter = filter, search: string = query) {
     const loadNumber = ++latestLoad.current;
     const stale = () => loadNumber !== latestLoad.current;
+    const settled = [...committed.current];
     setLoading(true);
     setMessage(null);
     try {
@@ -213,6 +220,8 @@ export function VacancyList({ title, kind, load, poll, reload, onOpen, query = '
       }
       setData(next);
       setDataQuery(search);
+      settled.forEach((id) => committed.current.delete(id));
+      setDismissed((ids) => ids.filter((other) => !settled.includes(other)));
       if (next.total === 0 && kind === 'results') {
         const condition = await searchCondition();
         if (!stale()) {
@@ -246,7 +255,10 @@ export function VacancyList({ title, kind, load, poll, reload, onOpen, query = '
     show(data?.page ?? 1, size);
   }
 
-  /** Отметка из строки уходит на сервер; затем страница перечитывается (вакансия уходит из результатов). */
+  /**
+   * Отметка из строки уходит на сервер; затем страница перечитывается (вакансия уходит из результатов). Строка остаётся
+   * скрытой, пока не показана страница, загруженная после записи ({@link committed}, §321).
+   */
   async function commit(id: number, mark: RowMark) {
     if (pending.current?.id === id) {
       window.clearTimeout(pending.current.timer);
@@ -260,8 +272,8 @@ export function VacancyList({ title, kind, load, poll, reload, onOpen, query = '
       setMessage(errorText(failure, t));
       return;
     }
+    committed.current.add(id);
     await show(view.current.page, view.current.size, view.current.filter, view.current.query);
-    setDismissed((ids) => ids.filter((other) => other !== id));
   }
 
   /** «✓» или «×» в строке: прежняя ожидающая отметка уходит сразу, новая ждёт «Undo». */
