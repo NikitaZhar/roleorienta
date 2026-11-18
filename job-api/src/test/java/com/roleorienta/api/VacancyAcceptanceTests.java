@@ -111,6 +111,7 @@ class VacancyAcceptanceTests {
         assertThat(client.send("GET", "/api/v1/me/vacancies/" + second, null).body())
                 .contains("\"employer\":\"Second Group\"", "\"languages\":[]");
 
+        posted(second, 1);
         assertThat(status(client, second, "NOT_INTERESTED")).isEqualTo(204);
         assertThat(status(client, second, "NOT_INTERESTED")).isEqualTo(204);
         assertThat(titles(client.send("GET", "/api/v1/me/vacancies", null).body())).isEqualTo("Third,First");
@@ -221,6 +222,42 @@ class VacancyAcceptanceTests {
         assertThat(titles(client.send("GET", "/api/v1/me/responses", null).body()))
                 .isEqualTo("GaveUpApplied,OldInterview,FreshApplied");
         assertThat(client.send("GET", "/api/v1/me/responses?group=OTHER", null).status()).isEqualTo(400);
+    }
+
+    /**
+     * Группы «Не интересно» (§322): сверху — открытые моложе месяца от даты открытия (размещена, иначе найдена — в
+     * тестовых вакансиях найдены 60 дней назад); в «Старше месяца» — открытые месяц назад и раньше и закрытые
+     * работодателем, даже молодые; срок — от даты вакансии, не от отметки. Поиск — по обеим группам одним списком.
+     *
+     * @throws Exception ошибка HTTP
+     */
+    @Test
+    void notInterestedOlderGroup() throws Exception {
+        ApiTestClient client = ApiTestClient.signedIn(port(), "user@example.com");
+        client.send("PUT", "/api/v1/me/search-condition", JAVA_SK);
+        long condition = activeCondition();
+        long young = delivered(condition, "Young", "ACTIVE", 0, 3);
+        long old = delivered(condition, "Old", "ACTIVE", 0, 2);
+        long closed = delivered(condition, "YoungClosed", "CLOSED", 0, 1);
+        posted(young, 20);
+        posted(closed, 1);
+        for (long vacancy : new long[] {young, old, closed}) {
+            assertThat(status(client, vacancy, "NOT_INTERESTED")).isEqualTo(204);
+        }
+        statusAge(young, 40);
+        statusAge(old, 1);
+        statusAge(closed, 2);
+
+        ApiTestClient.Response recent = client.send("GET", "/api/v1/me/unsuitable", null);
+        assertThat(titles(recent.body())).isEqualTo("Young");
+        assertThat(recent.body()).contains("\"total\":1");
+        assertThat(titles(client.send("GET", "/api/v1/me/unsuitable?older=false", null).body())).isEqualTo("Young");
+        ApiTestClient.Response older = client.send("GET", "/api/v1/me/unsuitable?older=true", null);
+        assertThat(titles(older.body())).isEqualTo("Old,YoungClosed");
+        assertThat(older.body()).contains("\"total\":2");
+        assertThat(titles(client.send("GET", "/api/v1/me/unsuitable?q=young&older=true", null).body()))
+                .isEqualTo("YoungClosed,Young");
+        assertThat(client.send("GET", "/api/v1/me/unsuitable?older=maybe", null).status()).isEqualTo(400);
     }
 
     /**

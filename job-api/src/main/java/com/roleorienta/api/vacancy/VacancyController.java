@@ -130,15 +130,19 @@ public class VacancyController {
      * @param page           номер страницы, с 1 (меньше — первая)
      * @param size           строк на странице (1–100)
      * @param query          параметр {@code q} — поиск по позиции, работодателю и агентству без регистра и
-     *                       диакритики (§226); нет — все
-     * @return «Не интересно» (или найденные): отмеченные позже сверху, и общее число
+     *                       диакритики (§226): задан — все отмеченные одним списком, {@code older} не учитывается
+     * @param older          группа (§322): нет или {@code false} — открытые моложе месяца; {@code true} — свёрнутая
+     *                       «Старше месяца» (открытые месяц назад и раньше и закрытые работодателем); другое значение —
+     *                       {@code 400}
+     * @return «Не интересно» одной группы (или найденные): отмеченные позже сверху, и общее число
      */
     @GetMapping("/api/v1/me/unsuitable")
     public VacancyPage unsuitable(Authentication authentication,
             @RequestParam(defaultValue = "" + VacancyService.FIRST_PAGE) int page,
             @RequestParam(defaultValue = "" + VacancyService.DEFAULT_SIZE) int size,
-            @RequestParam(name = "q", required = false) String query) {
-        return vacancies.notInterested(userId(authentication), page, size, query);
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(defaultValue = "false") boolean older) {
+        return vacancies.notInterested(userId(authentication), page, size, query, older);
     }
 
     private static ResponseEntity<Void> done(boolean found) {

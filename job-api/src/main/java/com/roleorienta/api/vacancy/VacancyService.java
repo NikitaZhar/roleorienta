@@ -194,12 +194,23 @@ public class VacancyService {
      * @param userId пользователь
      * @param page   номер страницы, с 1
      * @param size   строк на странице
-     * @param query  поиск по позиции, работодателю и агентству ({@link #words}, §226); {@code null} или пусто — все
+     * @param query  поиск по позиции, работодателю и агентству ({@link #words}, §226): задан — все отмеченные одним
+     *               списком, {@code older} не учитывается; {@code null} или пусто — группа
+     * @param older  группа (§322): {@code false} — основной список (открытые моложе месяца), {@code true} — свёрнутая
+     *               «Старше месяца» (открытые месяц назад и раньше и закрытые работодателем)
      * @return страница вакансий со статусом «Не интересно» и общее число
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public VacancyPage notInterested(long userId, int page, int size, String query) {
-        return byStatus(userId, NOT_INTERESTED, words(query), page, size);
+    public VacancyPage notInterested(long userId, int page, int size, String query, boolean older) {
+        List<String> words = words(query);
+        if (!words.isEmpty()) {
+            return byStatus(userId, NOT_INTERESTED, words, page, size);
+        }
+        int number = Math.max(FIRST_PAGE, page);
+        int rows = size(size);
+        List<VacancyRow> shown = repository.notInterested(userId, older, window(number, rows));
+        return new VacancyPage(items(shown, null, Map.of()), number, rows,
+                repository.countNotInterested(userId, older), 0);
     }
 
     /**

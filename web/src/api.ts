@@ -442,9 +442,20 @@ export function resultFilters(): Promise<ResultFilters> {
   return request<ResultFilters>('GET', '/api/v1/me/vacancies/filters');
 }
 
-/** @returns страница отмеченных «Не интересно»; {@code query} — только найденные (§226) */
+/**
+ * @returns страница отмеченных «Не интересно» — открытые моложе месяца (§322); {@code query} — найденные в обеих группах
+ * одним списком (§226)
+ */
 export function unsuitableVacancies(page: number, size: number, _filter?: ResultFilter, query = ''): Promise<VacancyPage> {
   return listPage('/api/v1/me/unsuitable', page, size, query);
+}
+
+/**
+ * @returns страница «Не интересно» старше месяца (§322) — открытые месяц назад и раньше и закрытые работодателем, под
+ * основным списком, свёрнуто
+ */
+export function olderUnsuitableVacancies(page: number, size: number): Promise<VacancyPage> {
+  return request<VacancyPage>('GET', '/api/v1/me/unsuitable?older=true&page=' + page + '&size=' + size);
 }
 
 /**

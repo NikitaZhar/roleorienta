@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   type Account, browserTimeZone, currentAccount, finishedResponses, logout, onSignedOut, responses, saveSettings,
-  silentResponses, unsuitableVacancies, vacancies,
+  olderUnsuitableVacancies, silentResponses, unsuitableVacancies, vacancies,
 } from './api';
 import { CompaniesPage } from './CompaniesPage';
 import { ConditionsPage } from './ConditionsPage';
@@ -233,8 +233,14 @@ export function App() {
             </>
           )}
           {view === 'marked' && (
-            <VacancyList title={t('nav.notInterested')} kind="notInterested" load={unsuitableVacancies} poll={false}
-              reload={reloads} onOpen={open} query={markedQuery} onQuery={setMarkedQuery} />
+            <>
+              <VacancyList title={t('nav.notInterested')} kind="notInterested" load={unsuitableVacancies} poll={false}
+                reload={reloads} onOpen={open} query={markedQuery} onQuery={setMarkedQuery} />
+              {/* Поиск (§226) ищет в обеих группах одним списком — свёрнутая «Старше месяца» (§322) не нужна. */}
+              {markedQuery === '' && (
+                <VacancyList kind="older" load={olderUnsuitableVacancies} poll={false} reload={reloads} onOpen={open} />
+              )}
+            </>
           )}
           {view === 'companies' && <CompaniesPage />}
           {view === 'settings' && <SettingsPage account={account} onSaved={setAccount} />}

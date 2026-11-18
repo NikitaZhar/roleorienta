@@ -173,6 +173,25 @@ public class VacancyRepository {
             .formatted(ResponseGroup.SILENT_DAYS, ResponseGroup.GIVE_UP_DAYS);
 
     /**
+     * Сколько дней от открытия вакансии ({@link #OPENED}), прежде чем отмеченная «Не интересно» уходит вниз, в
+     * свёрнутую группу «Старше месяца» (§322).
+     */
+    private static final int OLDER_DAYS = 30;
+
+    /**
+     * «Не интересно» одной группы (§322, решение владельца 2026-11-18): параметры — пользователь и «старше» ({@code
+     * true} — свёрнутая группа). Старше — вакансии, открытые {@value #OLDER_DAYS} дней назад и раньше (размещена
+     * работодателем, иначе найдена — та же дата, что «Posted» / «Found» в строке результатов), и закрытые работодателем
+     * в любом возрасте: откликнуться на них уже нельзя, сверху они только удлиняют список. Срок — от даты вакансии, не
+     * от отметки; число подставлено из константы, не данные пользователя.
+     */
+    private static final String NOT_INTERESTED_FROM = """
+             FROM vacancy_user_status st JOIN vacancy v ON v.id = st.vacancy_id
+            WHERE st.user_id = ? AND st.status = 'NOT_INTERESTED'
+              AND (v.state = 'CLOSED' OR %1$s <= now() - make_interval(days => %2$d)) = CAST(? AS BOOLEAN)"""
+            .formatted(OPENED, OLDER_DAYS);
+
+    /**
      * Вакансия по id для пользователя ({@code me.user_id}): видна, если выдавалась ему (по любой версии условий) или у
      * неё есть его статус; параметры — пользователь и вакансия.
      */
@@ -346,6 +365,29 @@ public class VacancyRepository {
      */
     public long countResponses(long userId, ResponseGroup group) {
         return jdbcTemplate.queryForObject("SELECT count(*)" + RESPONSES_FROM, Long.class, userId, group.name());
+    }
+
+    /**
+     * Страница «Не интересно» одной группы ({@link #NOT_INTERESTED_FROM}), отмеченные позже сверху.
+     *
+     * @param userId пользователь
+     * @param older  {@code true} — свёрнутая группа «Старше месяца» (старые и закрытые); {@code false} — основной список
+     * @param page   смещение и размер страницы
+     * @return вакансии страницы
+     */
+    public List<VacancyRow> notInterested(long userId, boolean older, PageWindow page) {
+        return jdbcTemplate.query("SELECT " + COLUMNS.formatted("st.user_id") + NOT_INTERESTED_FROM
+                + " ORDER BY st.changed_at DESC, st.vacancy_id DESC LIMIT ? OFFSET ?",
+                (row, number) -> vacancy(row), userId, older, page.size(), page.offset());
+    }
+
+    /**
+     * @param userId пользователь
+     * @param older  группа, как в {@link #notInterested}
+     * @return сколько вакансий «Не интересно» в группе
+     */
+    public long countNotInterested(long userId, boolean older) {
+        return jdbcTemplate.queryForObject("SELECT count(*)" + NOT_INTERESTED_FROM, Long.class, userId, older);
     }
 
     /**

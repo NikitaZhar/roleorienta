@@ -8,11 +8,12 @@ import { PAGE_SIZES, PageSize, Pager, storedSize, storeSize } from './Pager';
 
 /**
  * Какой список (§156, §196, §217): результаты поиска, действующие «Мои отклики», под ними свёрнуто — «без ответа 3+
- * недели» и завершённые («Employer declined», закрытые и без ответа 6+ недель), или «Не интересно». У каждого — своя
+ * недели» и завершённые («Employer declined», закрытые и без ответа 6+ недель), или «Не интересно» и под ним свёрнуто —
+ * «Старше месяца» (§322: открытые месяц назад и раньше и закрытые работодателем). У каждого — своя
  * последняя колонка; у результатов — свой заголовок и объяснение пустого списка по условиям, у «Моих откликов» и «Не
  * интересно» — свой пустой текст, у свёрнутых пустого вида нет — пустые не показываются.
  */
-export type ListKind = 'results' | 'responses' | 'silent' | 'finished' | 'notInterested';
+export type ListKind = 'results' | 'responses' | 'silent' | 'finished' | 'notInterested' | 'older';
 
 interface Props {
   /** Заголовок раздела; нет — без заголовка (результаты под условиями поиска). */
@@ -65,10 +66,11 @@ const LAST_COLUMN: Record<ListKind, (item: VacancyItem, i18n: I18n) => ReactNode
   silent: responseColumn,
   finished: responseColumn,
   notInterested: (item, i18n) => rowMarkedText(item.timeline.status.at, i18n),
+  older: (item, i18n) => rowMarkedText(item.timeline.status.at, i18n),
 };
 
 /** Пустой раздел «Мои отклики» и «Не интересно» (§147). */
-const EMPTY_TEXT: Record<Exclude<ListKind, 'results' | 'silent' | 'finished'>, MessageKey> = {
+const EMPTY_TEXT: Record<Exclude<ListKind, 'results' | 'silent' | 'finished' | 'older'>, MessageKey> = {
   responses: 'list.emptyResponses',
   notInterested: 'list.emptyNotInterested',
 };
@@ -395,10 +397,14 @@ export function VacancyList({ title, kind, load, poll, reload, onOpen, query = '
     return <p>{t('app.loading')}</p>;
   }
   const results = kind === 'results';
-  const actions = kind === 'notInterested';
+  const older = kind === 'older';
+  const actions = kind === 'notInterested' || older;
   const finished = kind === 'finished';
-  /** Свёрнутая группа под «Моими откликами»: строка-заголовок с числом, раскрывается нажатием; пустая не показывается. */
-  const collapsible = finished || kind === 'silent';
+  /**
+   * Свёрнутая группа под «Моими откликами» и «Не интересно» (§322): строка-заголовок с числом, раскрывается нажатием;
+   * пустая не показывается.
+   */
+  const collapsible = finished || kind === 'silent' || older;
   const side = LAST_COLUMN[kind];
   if ((results && data.total === 0 && !hasConditions) || (collapsible && data.total === 0)) {
     return null;
@@ -426,7 +432,8 @@ export function VacancyList({ title, kind, load, poll, reload, onOpen, query = '
         </div>
       ) : collapsible ? (
         <button type="button" className="list-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          <span aria-hidden="true">{expanded ? '▾' : '▸'}</span> {t(finished ? 'list.finished' : 'list.silent')}
+          <span aria-hidden="true">{expanded ? '▾' : '▸'}</span> {t(finished ? 'list.finished'
+            : older ? 'list.older' : 'list.silent')}
           <span className="count-badge">{data.total}</span>
         </button>
       ) : title !== undefined && (
@@ -473,7 +480,7 @@ export function VacancyList({ title, kind, load, poll, reload, onOpen, query = '
           ))}
         </div>
       )}
-      {data.total === 0 && kind !== 'results' && kind !== 'silent' && kind !== 'finished' && (
+      {data.total === 0 && kind !== 'results' && kind !== 'silent' && kind !== 'finished' && kind !== 'older' && (
         <Empty title={query !== '' ? t('list.notFound', { query }) : t(EMPTY_TEXT[kind])} />
       )}
       {collecting && (
