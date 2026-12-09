@@ -27,14 +27,20 @@ public class DeliveryRepository {
      * ({@code NULL}) — не выдаётся. Логика та же, что {@code Fit.country}. Формат не подходит, если он задан в
      * условиях, указан у вакансии без противоречия и отличается; гибрид подходит к любому формату условий (решение
      * владельца 2026-10-16, §125). Логика та же, что {@code Fit.format}. Вакансии со статусом пользователя, кроме
-     * «Просмотрена», — «Не интересно» и «Мои отклики» — не выдаются (§156).
+     * «Просмотрена», — «Не интересно» и «Мои отклики» — не выдаются (§156). Совпадения с позициями ({@code m}) —
+     * один раз в начале запроса, как в job-api {@code VacancyRepository.MATCHES} (§320): подзапрос к представлению
+     * внутри {@code JOIN} пересчитывал его для каждой вакансии — 230–350 с на порцию, вариант — 23 мс (§324, замер
+     * {@code target/s324-variant.txt}). {@code MATERIALIZED} — PostgreSQL вычисляет подзапрос один раз и не встраивает
+     * его в основной: https://www.postgresql.org/docs/current/queries-with.html#QUERIES-WITH-CTE-MATERIALIZATION
+     * Параметры: версия условий, проход, момент выдачи, версия условий, срок подтверждения.
      */
     private static final String PORTION = """
+            WITH m AS MATERIALIZED (SELECT sm.vacancy_id FROM search_condition_match sm
+                                    WHERE sm.search_condition_id = ?)
             INSERT INTO delivered_vacancy (search_condition_id, vacancy_id, pass_run_id, delivered_at)
             SELECT c.id, v.id, ?, ?
             FROM search_condition c
-            JOIN vacancy v ON v.id IN (SELECT sm.vacancy_id FROM search_condition_match sm
-                                       WHERE sm.search_condition_id = c.id)
+            JOIN vacancy v ON v.id IN (SELECT m.vacancy_id FROM m)
             WHERE c.id = ?
               AND v.state <> 'CLOSED'
               AND v.last_confirmed_at >= ?
@@ -104,7 +110,7 @@ public class DeliveryRepository {
         if (Boolean.TRUE.equals(delivered)) {
             return 0;
         }
-        return jdbcTemplate.update(PORTION, passRunId, utc(now), conditionId, utc(visibleSince));
+        return jdbcTemplate.update(PORTION, conditionId, passRunId, utc(now), conditionId, utc(visibleSince));
     }
 
     private static OffsetDateTime utc(Instant instant) {
